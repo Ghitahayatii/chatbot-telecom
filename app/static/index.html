@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assistant NovaTel</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #eef2f7; color: #1b2333; height: 100vh; display: flex; flex-direction: column; }
+    header { background: #0b2545; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+    .logo { width: 36px; height: 36px; border-radius: 50%; background: #13a89e; display: grid; place-items: center; font-weight: 700; }
+    header h1 { margin: 0; font-size: 18px; }
+    header p { margin: 0; font-size: 13px; opacity: .75; }
+    .badge { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 12px; background: rgba(255,255,255,.15); }
+    .badge.demo { background: #f2a541; color: #1b2333; }
+    #chat { flex: 1; overflow-y: auto; padding: 24px; max-width: 860px; width: 100%; margin: 0 auto; }
+    .msg { display: flex; margin-bottom: 14px; }
+    .msg.user { justify-content: flex-end; }
+    .bubble { max-width: 75%; padding: 12px 16px; border-radius: 16px; line-height: 1.5; white-space: pre-wrap; font-size: 15px; }
+    .user .bubble { background: #13a89e; color: #fff; border-bottom-right-radius: 4px; }
+    .bot .bubble { background: #fff; border-bottom-left-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .sources { margin-top: 8px; font-size: 12px; color: #5b6b85; }
+    .sources span { display: inline-block; background: #eef2f7; padding: 2px 8px; border-radius: 10px; margin: 2px 4px 0 0; }
+    .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .suggestions button { background: #fff; border: 1px solid #c9d4e3; color: #0b2545; padding: 8px 12px; border-radius: 16px; cursor: pointer; font-size: 13px; }
+    .suggestions button:hover { border-color: #13a89e; }
+    form { display: flex; gap: 10px; padding: 16px 24px; background: #fff; border-top: 1px solid #dde3ec; }
+    form .inner { display: flex; gap: 10px; max-width: 860px; width: 100%; margin: 0 auto; }
+    input { flex: 1; padding: 12px 16px; border: 1px solid #c9d4e3; border-radius: 24px; font: inherit; font-size: 15px; }
+    input:focus { outline: none; border-color: #13a89e; }
+    button[type=submit] { background: #0b2545; color: #fff; border: 0; border-radius: 24px; padding: 0 22px; font: inherit; cursor: pointer; }
+    button[type=submit]:disabled { opacity: .5; }
+    .typing { color: #5b6b85; font-style: italic; }
+    .bubble.md { white-space: normal; }
+    .bubble.md p { margin: 0 0 8px; }
+    .bubble.md ul, .bubble.md ol { margin: 0 0 8px; padding-left: 22px; }
+    .bubble.md li { margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">N</div>
+    <div>
+      <h1>Assistant NovaTel</h1>
+      <p>Posez vos questions sur vos offres, factures, internet ou roaming</p>
+    </div>
+    <span id="mode" class="badge"></span>
+  </header>
+
+  <div id="chat">
+    <div class="msg bot"><div class="bubble">Bonjour ! Je suis l'assistant virtuel de NovaTel. Comment puis-je vous aider ?</div></div>
+    <div class="suggestions" id="suggestions">
+      <button>Mon internet fibre ne marche plus, que faire ?</button>
+      <button>Combien coûte le roaming en France ?</button>
+      <button>Comment payer ma facture ?</button>
+      <button>Comment garder mon numéro en changeant d'opérateur ?</button>
+    </div>
+  </div>
+
+  <form id="form">
+    <div class="inner">
+      <input id="question" placeholder="Écrivez votre question..." autocomplete="off" required minlength="2">
+      <button type="submit" id="send">Envoyer</button>
+    </div>
+  </form>
+
+  <script>
+    const chat = document.getElementById("chat");
+    const input = document.getElementById("question");
+    const send = document.getElementById("send");
+
+    // Transforme le Markdown simple de l'IA (**gras**, listes * ou 1.) en HTML lisible
+    function renderMarkdown(text) {
+      const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      let html = "", list = null;
+      for (const raw of text.split("\n")) {
+        const line = raw.trim();
+        const bullet = line.match(/^[*-]\s+(.*)$/);
+        const numbered = line.match(/^\d+[.)]\s+(.*)$/);
+        const item = bullet || numbered;
+        const type = bullet ? "ul" : numbered ? "ol" : null;
+        if (list && type !== list) { html += `</${list}>`; list = null; }
+        if (item) {
+          if (!list) { html += `<${type}>`; list = type; }
+          html += `<li>${inline(item[1])}</li>`;
+        } else if (line) {
+          html += `<p>${inline(line)}</p>`;
+        }
+      }
+      if (list) html += `</${list}>`;
+      return html;
+    }
+
+    function addMessage(role, text, sources, markdown = false) {
+      const msg = document.createElement("div");
+      msg.className = "msg " + role;
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      if (markdown) {
+        bubble.classList.add("md");
+        bubble.innerHTML = renderMarkdown(text);
+      } else {
+        bubble.textContent = text;
+      }
+      if (sources && sources.length) {
+        const s = document.createElement("div");
+        s.className = "sources";
+        s.textContent = "Sources : ";
+        sources.forEach(src => {
+          const tag = document.createElement("span");
+          tag.textContent = src.document;
+          s.appendChild(tag);
+        });
+        bubble.appendChild(s);
+      }
+      msg.appendChild(bubble);
+      chat.appendChild(msg);
+      chat.scrollTop = chat.scrollHeight;
+      return bubble;
+    }
+
+    async function ask(question) {
+      document.getElementById("suggestions")?.remove();
+      addMessage("user", question);
+      const waiting = addMessage("bot", "L'assistant écrit...");
+      waiting.classList.add("typing");
+      send.disabled = true;
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question }),
+        });
+        const data = await res.json();
+        waiting.parentElement.remove();
+        if (!res.ok) throw new Error(data.detail || "Erreur");
+        addMessage("bot", data.answer, data.sources, true);
+      } catch (e) {
+        waiting.parentElement?.remove();
+        addMessage("bot", "Désolé, une erreur est survenue : " + e.message);
+      }
+      send.disabled = false;
+      input.focus();
+    }
+
+    document.getElementById("form").addEventListener("submit", e => {
+      e.preventDefault();
+      const q = input.value.trim();
+      if (q.length < 2) return;
+      input.value = "";
+      ask(q);
+    });
+    document.querySelectorAll(".suggestions button").forEach(b => b.addEventListener("click", () => ask(b.textContent)));
+
+    fetch("/api/info").then(r => r.json()).then(i => {
+      const badge = document.getElementById("mode");
+      if (i.mode === "demo") { badge.textContent = "Mode démo (sans IA)"; badge.classList.add("demo"); }
+      else { badge.textContent = "IA : Gemini · " + i.documents.length + " documents"; }
+    });
+  </script>
+</body>
+</html>
