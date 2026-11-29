@@ -5,12 +5,13 @@ Le principe en 3 étapes :
                    et on transforme chaque morceau en vecteur de nombres (« embedding »).
   2. RECHERCHE   : quand une question arrive, on la transforme aussi en vecteur
                    et on cherche les morceaux les plus proches (similarité cosinus).
-  3. GÉNÉRATION  : on envoie à l'IA la question + ces morceaux, en lui demandant
-                   de répondre UNIQUEMENT à partir de ces documents.
+  3. GÉNÉRATION  : on envoie à l'IA la question + ces morceaux ; pour les questions
+                   sur NovaTel, elle doit répondre UNIQUEMENT à partir de ces documents.
 """
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 
 import numpy as np
@@ -19,7 +20,8 @@ log = logging.getLogger("chatbot")
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = ROOT / "data" / "documents"
-INDEX_FILE = ROOT / "data" / "index.json"
+# Sur Vercel (hébergement serverless), seul le dossier /tmp est modifiable
+INDEX_FILE = Path("/tmp/index.json") if os.getenv("VERCEL") else ROOT / "data" / "index.json"
 
 CHUNK_SIZE = 900  # nombre max de caractères par morceau
 
@@ -98,7 +100,10 @@ def build_index(provider, docs=None):
         "chunks": chunks,
         "vectors": vectors,
     }
-    INDEX_FILE.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    try:
+        INDEX_FILE.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    except OSError:  # disque en lecture seule : l'index reste simplement en mémoire
+        log.warning("Impossible d'enregistrer l'index sur le disque : il reste en mémoire")
     log.info("Index créé : %d documents, %d morceaux", len(docs), len(chunks))
     return index
 
