@@ -30,4 +30,4 @@ En ligne, la clé est stockée dans les variables d'environnement de Vercel (jam
 ![Capture](docs/capture-chatbot.png)
 
 ---
-Projet réalisé par **Ghita Elasnaoui** – ISMAGI, 2e année Cycle d'ingénieur en informatique (2026-2027), encadré par **M. Oussama HAMAL**.
+Projet réalisé par **Ghita Elasnaoui** 
